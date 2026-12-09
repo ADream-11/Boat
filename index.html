@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boat Control</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+:root{
+  --bg:#0a1520; --panel:#0f2230; --line:#1e3a50; --text:#e6f1f7; --muted:#8aa5b8;
+  --accent:#3ac7ff; --good:#3ddc97; --warn:#ffb454; --bad:#ff5c6c;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;height:100vh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+h1{font-size:16px;margin:0;letter-spacing:.3px}
+.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;font-size:12px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--bad);display:inline-block}
+.pill.on .dot{background:var(--good)}
+.pill.on{color:var(--text)}
+.pill.demo .dot{background:var(--warn)}
+.btn{background:#16344a;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.primary{background:var(--accent);color:#04202d;border-color:var(--accent);font-weight:600}
+.btn.danger{background:var(--bad);border-color:var(--bad);color:#2a0409;font-weight:700}
+.btn.sm{padding:4px 10px;font-size:12px}
+.btn.wide{width:100%}
+.banner{background:#3a2a0a;color:#ffd9a0;padding:8px 16px;font-size:13px;border-bottom:1px solid #5a4210}
+main{flex:1;display:grid;grid-template-columns:1fr 380px;min-height:0}
+#mapWrap{position:relative;min-height:300px;background:#0d1d2a}
+#map{position:absolute;inset:0}
+.nomap{padding:24px;color:var(--muted)}
+.maptools{position:absolute;top:10px;left:56px;z-index:1000;display:flex;gap:6px;align-items:center;background:rgba(15,34,48,.92);border:1px solid var(--line);border-radius:10px;padding:6px 8px;flex-wrap:wrap}
+.maptools label{display:flex;gap:6px;align-items:center;font-size:12px;cursor:pointer}
+aside{overflow:auto;padding:12px;display:flex;flex-direction:column;gap:12px;border-left:1px solid var(--line)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.card h2{font-size:11px;text-transform:uppercase;letter-spacing:.9px;color:var(--muted);margin:0 0 10px;font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+.k{display:block;font-size:11px;color:var(--muted)}
+.v{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+.flowrow{display:flex;gap:24px;align-items:flex-end;margin-bottom:8px}
+.big{font-size:34px;font-weight:700;line-height:1;color:var(--accent);font-variant-numeric:tabular-nums}
+.big.small{font-size:24px;color:var(--text)}
+.unit{font-size:11px;color:var(--muted);margin-top:2px}
+#flowChart{width:100%;height:110px;display:block;margin-bottom:8px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:12px}
+.seg button{background:transparent;color:var(--muted);border:0;padding:9px;font:inherit;cursor:pointer}
+.seg button.active{background:var(--accent);color:#04202d;font-weight:700}
+.seg button:disabled{opacity:.4;cursor:not-allowed}
+.dpad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(3,64px);gap:8px;justify-content:center;touch-action:none;user-select:none;margin-bottom:12px}
+.dpad button{font-size:22px;border-radius:14px;border:1px solid var(--line);background:#16344a;color:var(--text);cursor:pointer;touch-action:none}
+.dpad button.on{background:var(--accent);color:#04202d}
+.dpad.disabled{opacity:.3;pointer-events:none}
+.power{display:flex;gap:10px;align-items:center;margin-bottom:12px;font-size:13px}
+.power input{flex:1}
+.hint{font-size:12px;color:var(--muted);margin:10px 0 0}
+.bar{position:relative;height:10px;border-radius:5px;background:#0a1a26;border:1px solid var(--line);overflow:hidden}
+.bar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--line)}
+.bar i{position:absolute;top:0;bottom:0;background:var(--good)}
+.mrow{display:grid;grid-template-columns:50px 1fr 40px;gap:8px;align-items:center;margin-top:8px;font-size:12px;color:var(--muted)}
+.mrow b{color:var(--text);text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+details summary{cursor:pointer;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.9px}
+pre#log{margin:8px 0 0;height:130px;overflow:auto;background:#07111a;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:11px;color:#9fc3d6;white-space:pre-wrap}
+.boat-arrow{transition:transform .3s;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+@media(max-width:900px){
+  body{height:auto}
+  main{grid-template-columns:1fr}
+  #mapWrap{height:55vh}
+  aside{border-left:0}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>⛵ Autonomous Boat</h1>
+  <span class="pill" id="connPill"><i class="dot"></i><span id="connText">Disconnected</span></span>
+  <span class="pill" id="dataPill">No data</span>
+  <div class="spacer"></div>
+  <button class="btn" id="btnDemo">Demo mode</button>
+  <button class="btn primary" id="btnConnect">Connect HC-05</button>
+</header>
+<div class="banner" id="banner" hidden>
+  This browser has no Web Serial support, so it cannot talk to the HC-05. Open this page in Chrome or Edge on a desktop computer. Demo mode still works.
+</div>
+
+<main>
+  <section id="mapWrap">
+    <div id="map"></div>
+    <div class="maptools">
+      <label><input type="checkbox" id="chkFollow" checked> Follow boat</label>
+      <button class="btn sm" id="btnCentre">Centre</button>
+      <button class="btn sm" id="btnExport">Export CSV</button>
+      <button class="btn sm" id="btnClear">Clear trail</button>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Boat location</h2>
+      <div class="grid2">
+        <div><span class="k">Latitude</span><span class="v" id="vLat">—</span></div>
+        <div><span class="k">Longitude</span><span class="v" id="vLng">—</span></div>
+        <div><span class="k">GPS fix</span><span class="v" id="vFix">—</span></div>
+        <div><span class="k">Satellites</span><span class="v" id="vSats">—</span></div>
+        <div><span class="k">Heading</span><span class="v" id="vHdg">—</span></div>
+        <div><span class="k">Trail length</span><span class="v" id="vTrail">0 m</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Water flow</h2>
+      <div class="flowrow">
+        <div><div class="big" id="vFlow">0.00</div><div class="unit">L/min</div></div>
+        <div><div class="big small" id="vTotal">0.00</div><div class="unit">litres total</div></div>
+      </div>
+      <canvas id="flowChart"></canvas>
+      <button class="btn sm" id="btnResetFlow" disabled>Reset total</button>
+    </div>
+
+    <div class="card">
+      <h2>Boat controls</h2>
+      <div class="seg">
+        <button id="btnManual" disabled>Manual</button>
+        <button id="btnAuto" disabled>Autonomous</button>
+      </div>
+      <div class="dpad disabled" id="dpad">
+        <button data-dir="up" style="grid-area:1/2">▲</button>
+        <button data-dir="left" style="grid-area:2/1">◀</button>
+        <button id="btnCentreStop" style="grid-area:2/2">■</button>
+        <button data-dir="right" style="grid-area:2/3">▶</button>
+        <button data-dir="down" style="grid-area:3/2">▼</button>
+      </div>
+      <label class="power">Power <input type="range" id="power" min="30" max="100" value="60"><b id="powerVal">60%</b></label>
+      <button class="btn danger wide" id="btnStop" disabled>■ EMERGENCY STOP (Space)</button>
+      <p class="hint">Hold a button, or use W A S D / arrow keys. Left and right pivot the boat by running the propellers in opposite directions. The boat stops by itself if commands stop arriving.</p>
+    </div>
+
+    <div class="card">
+      <h2>Sensors &amp; motors</h2>
+      <div class="grid2">
+        <div><span class="k">Obstacle ahead</span><span class="v" id="vFront">—</span></div>
+        <div><span class="k">Mode</span><span class="v" id="vMode">—</span></div>
+      </div>
+      <div class="mrow"><span>Left</span><div class="bar"><i id="barL"></i></div><b id="valL">0</b></div>
+      <div class="mrow"><span>Right</span><div class="bar"><i id="barR"></i></div><b id="valR">0</b></div>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>Serial log</summary>
+        <pre id="log"></pre>
+      </details>
+    </div>
+  </aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+(() => {
+'use strict';
+
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder();
+
+const S = { demo:false, mode:null, lastData:0, trail:[], trailDist:0, flow:[], pos:null, heading:null };
+let port = null, reader = null, writer = null, readClosed = null, busy = false;
+let power = 60, follow = true;
+const input = { up:false, down:false, left:false, right:false };
+
+/* ---------- log ---------- */
+const logLines = [];
+function log(msg){
+  logLines.push(new Date().toLocaleTimeString() + '  ' + msg);
+  if (logLines.length > 80) logLines.shift();
+  const el = $('log');
+  el.textContent = logLines.join('\n');
+  el.scrollTop = el.scrollHeight;
+}
+
+/* ---------- geo helpers ---------- */
+const rad = d => d * Math.PI / 180;
+function haversine(a, b, c, d){
+  const dLat = rad(c - a), dLon = rad(d - b);
+  const x = Math.sin(dLat/2)**2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(dLon/2)**2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(x));
+}
+function bearing(a, b, c, d){
+  const y = Math.sin(rad(d - b)) * Math.cos(rad(c));
+  const x = Math.cos(rad(a)) * Math.sin(rad(c)) - Math.sin(rad(a)) * Math.cos(rad(c)) * Math.cos(rad(d - b));
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+const compass = h => ['N','NE','E','SE','S','SW','W','NW'][Math.round(h / 45) % 8];
+
+/* ---------- map ---------- */
+let map = null, trailLine = null, boatMarker = null;
+
+function initMap(){
+  if (typeof L === 'undefined'){
+    $('map').innerHTML = '<div class="nomap">The map library could not be loaded. Check your internet connection and reload. Data and controls still work.</div>';
+    return;
+  }
+  map = L.map('map').setView([20, 0], 2);
+  const osm = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom:19, attribution:'Tiles &copy; Esri' });
+  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom:19, attribution:'Tiles &copy; Esri' });
+  osm.addTo(map);
+  L.control.layers({ 'Map': osm, 'Satellite': sat }).addTo(map);
+  trailLine = L.polyline([], { color:'#3ac7ff', weight:4, opacity:.9 }).addTo(map);
+  map.on('dragstart', () => { follow = false; $('chkFollow').checked = false; });
+
+  try {
+    const saved = JSON.parse(localStorage.getItem('boatTrail') || '[]');
+    if (Array.isArray(saved) && saved.length){
+      S.trail = saved;
+      for (let i = 1; i < saved.length; i++) S.trailDist += haversine(saved[i-1][0], saved[i-1][1], saved[i][0], saved[i][1]);
+      trailLine.setLatLngs(saved.map(p => [p[0], p[1]]));
+      map.fitBounds(trailLine.getBounds(), { maxZoom:18, padding:[30,30] });
+      $('vTrail').textContent = fmtDist(S.trailDist);
+    }
+  } catch (e) {}
+}
+
+function boatIcon(){
+  return L.divIcon({
+    className: '',
+    iconSize: [40, 40],
+    iconAnchor: [20, 20],
+    html: '<svg class="boat-arrow" viewBox="0 0 40 40" width="40" height="40"><path d="M20 3 L31 33 L20 27 L9 33 Z" fill="#3ac7ff" stroke="#04202d" stroke-width="2" stroke-linejoin="round"/></svg>'
+  });
+}
+
+function placeBoat(){
+  if (!map || !S.pos) return;
+  const ll = [S.pos.lat, S.pos.lng];
+  if (!boatMarker){
+    boatMarker = L.marker(ll, { icon: boatIcon(), zIndexOffset: 1000 }).addTo(map);
+    map.setView(ll, 18);
+  } else {
+    boatMarker.setLatLng(ll);
+    if (follow) map.panTo(ll, { animate:true });
+  }
+  const el = boatMarker.getElement();
+  const svg = el && el.querySelector('.boat-arrow');
+  if (svg) svg.style.transform = 'rotate(' + (S.heading || 0) + 'deg)';
+}
+
+let saveCounter = 0;
+function saveTrail(force){
+  if (!force && ++saveCounter % 10) return;
+  try { localStorage.setItem('boatTrail', JSON.stringify(S.trail.slice(-5000))); } catch (e) {}
+}
+
+function fmtDist(m){ return m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(2) + ' km'; }
+
+function addPoint(lat, lng, flow){
+  const prev = S.trail[S.trail.length - 1];
+  let moved = true;
+  if (prev){
+    const d = haversine(prev[0], prev[1], lat, lng);
+    if (d < 2) moved = false;
+    else {
+      S.trailDist += d;
+      S.heading = bearing(prev[0], prev[1], lat, lng);
+    }
+  }
+  S.pos = { lat, lng };
+  if (moved){
+    S.trail.push([lat, lng, Date.now(), flow]);
+    if (trailLine) trailLine.addLatLng([lat, lng]);
+    saveTrail(false);
+  }
+  placeBoat();
+}
+
+/* ---------- flow chart ---------- */
+function drawFlow(){
+  const c = $('flowChart');
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * dpr)){ c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const ctx = c.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const data = S.flow;
+  ctx.font = '11px system-ui';
+  ctx.fillStyle = '#8aa5b8';
+  if (data.length < 2){ ctx.fillText('Waiting for flow data…', 8, h / 2); return; }
+  const max = Math.max(1, ...data.map(d => d.v)) * 1.15;
+  ctx.strokeStyle = '#1e3a50'; ctx.lineWidth = 1;
+  for (let i = 0; i <= 3; i++){
+    const y = 4 + (h - 8) * i / 3;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  ctx.fillText(max.toFixed(1) + ' L/min', 4, 14);
+  const pts = data.map((d, i) => [i / (data.length - 1) * w, h - 4 - (d.v / max) * (h - 8)]);
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, 'rgba(58,199,255,.35)'); g.addColorStop(1, 'rgba(58,199,255,0)');
+  ctx.beginPath(); ctx.moveTo(pts[0][0], h);
+  pts.forEach(p => ctx.lineTo(p[0], p[1]));
+  ctx.lineTo(w, h); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+  ctx.beginPath();
+  pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+  ctx.strokeStyle = '#3ac7ff'; ctx.lineWidth = 2; ctx.stroke();
+}
+
+/* ---------- incoming data ---------- */
+function setBar(el, v){
+  const pct = Math.min(100, Math.abs(v) / 255 * 50);
+  el.style.width = pct + '%';
+  el.style.left = v >= 0 ? '50%' : (50 - pct) + '%';
+  el.style.background = v >= 0 ? 'var(--good)' : 'var(--warn)';
+}
+
+function onData(p){
+  if (p.length < 10){ log('Ignored short DATA line'); return; }
+  S.lastData = Date.now();
+
+  const lat = parseFloat(p[1]), lng = parseFloat(p[2]);
+  const flow = parseFloat(p[3]), total = parseFloat(p[4]);
+  const front = parseInt(p[6], 10), sats = parseInt(p[7], 10);
+  const l = parseInt(p[8], 10), r = parseInt(p[9], 10);
+  const fix = isFinite(lat) && isFinite(lng);
+  const f = isFinite(flow) ? flow : 0;
+
+  S.mode = p[5] === 'A' ? 'A' : 'M';
+
+  if (fix){
+    addPoint(lat, lng, f);
+    $('vLat').textContent = lat.toFixed(6);
+    $('vLng').textContent = lng.toFixed(6);
+  } else {
+    $('vLat').textContent = '—';
+    $('vLng').textContent = '—';
+  }
+  $('vFix').textContent = fix ? 'Locked' : 'Searching…';
+  $('vFix').style.color = fix ? 'var(--good)' : 'var(--warn)';
+  $('vSats').textContent = isFinite(sats) ? sats : '—';
+  $('vHdg').textContent = S.heading == null ? '—' : Math.round(S.heading) + '° ' + compass(S.heading);
+  $('vTrail').textContent = fmtDist(S.trailDist);
+
+  $('vFlow').textContent = f.toFixed(2);
+  if (isFinite(total)) $('vTotal').textContent = total.toFixed(2);
+  S.flow.push({ t: Date.now(), v: f });
+  if (S.flow.length > 240) S.flow.shift();
+  drawFlow();
+
+  const fr = $('vFront');
+  if (!isFinite(front)){ fr.textContent = '—'; fr.style.color = ''; }
+  else if (front >= 400){ fr.textContent = 'Clear'; fr.style.color = 'var(--good)'; }
+  else {
+    fr.textContent = front + ' cm';
+    fr.style.color = front <= 40 ? 'var(--bad)' : front <= 80 ? 'var(--warn)' : 'var(--good)';
+  }
+
+  if (isFinite(l)){ setBar($('barL'), l); $('valL').textContent = l; }
+  if (isFinite(r)){ setBar($('barR'), r); $('valR').textContent = r; }
+
+  updateControls();
+}
+
+function handleLine(line){
+  log(line);
+  if (line.startsWith('DATA,')) onData(line.split(','));
+}
+
+/* ---------- serial link ---------- */
+const hasSerial = 'serial' in navigator;
+const linked = () => !!writer || S.demo;
+
+async function connect(){
+  if (!hasSerial){ log('Web Serial not supported in this browser'); return; }
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 9600 });
+  } catch (e) {
+    log('Connect cancelled or failed: ' + e.message);
+    port = null;
+    return;
+  }
+  const dec = new TextDecoderStream();
+  readClosed = port.readable.pipeTo(dec.writable).catch(() => {});
+  reader = dec.readable.getReader();
+  writer = port.writable.getWriter();
+  log('Connected to serial port');
+  updateConn();
+  readLoop(reader);
+}
+
+async function readLoop(r){
+  let buf = '';
+  try {
+    while (true){
+      const { value, done } = await r.read();
+      if (done) break;
+      buf += value;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0){
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (line) handleLine(line);
+      }
+    }
+  } catch (e) {
+    log('Read error: ' + e.message);
+  }
+  if (reader === r) disconnect();
+}
+
+async function disconnect(){
+  const r = reader, w = writer, p = port;
+  reader = writer = port = null;
+  try { if (r) await r.cancel(); } catch (e) {}
+  try { if (readClosed) await readClosed; } catch (e) {}
+  try { if (w) w.releaseLock(); } catch (e) {}
+  try { if (p) await p.close(); } catch (e) {}
+  readClosed = null;
+  S.mode = null;
+  log('Disconnected');
+  updateConn();
+}
+
+async function send(cmd){
+  if (S.demo){ simCommand(cmd); return; }
+  if (!writer) return;
+  const isDrive = cmd.startsWith('DRV');
+  if (isDrive && busy) return;
+  if (!isDrive) log('→ ' + cmd);
+  busy = true;
+  try { await writer.write(enc.encode(cmd + '\n')); }
+  catch (e) { log('Send failed: ' + e.message); }
+  finally { busy = false; }
+}
+
+if (hasSerial){
+  navigator.serial.addEventListener('disconnect', () => { if (writer) disconnect(); });
+} else {
+  $('banner').hidden = false;
+}
+
+/* ---------- UI state ---------- */
+function updateConn(){
+  const pill = $('connPill');
+  pill.classList.toggle('on', !!writer && !S.demo);
+  pill.classList.toggle('demo', S.demo);
+  $('connText').textContent = S.demo ? 'Demo mode' : writer ? 'Connected' : 'Disconnected';
+  $('btnConnect').textContent = writer ? 'Disconnect' : 'Connect HC-05';
+  $('btnConnect').disabled = S.demo;
+  $('btnDemo').textContent = S.demo ? 'Stop demo' : 'Demo mode';
+  $('btnDemo').disabled = !!writer;
+  updateControls();
+}
+
+function updateControls(){
+  const on = linked();
+  $('btnManual').disabled = !on;
+  $('btnAuto').disabled = !on;
+  $('btnStop').disabled = !on;
+  $('btnResetFlow').disabled = !on;
+  $('btnManual').classList.toggle('active', S.mode === 'M');
+  $('btnAuto').classList.toggle('active', S.mode === 'A');
+  $('dpad').classList.toggle('disabled', !(on && S.mode === 'M'));
+  $('vMode').textContent = S.mode === 'A' ? 'Autonomous' : S.mode === 'M' ? 'Manual' : '—';
+}
+
+function tickStatus(){
+  const dp = $('dataPill');
+  if (!S.lastData || !linked()){ dp.textContent = 'No data'; dp.style.color = ''; return; }
+  const age = (Date.now() - S.lastData) / 1000;
+  if (age < 3){ dp.textContent = 'Live'; dp.style.color = 'var(--good)'; }
+  else { dp.textContent = 'No data for ' + Math.round(age) + ' s'; dp.style.color = 'var(--warn)'; }
+}
+setInterval(tickStatus, 1000);
+
+/* ---------- controls ---------- */
+function computeDrive(){
+  const t = (input.up ? 1 : 0) - (input.down ? 1 : 0);
+  const s = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  let l = t + s, r = t - s;
+  const m = Math.max(1, Math.abs(l), Math.abs(r));
+  l /= m; r /= m;
+  const p = power / 100 * 255;
+  return { l: Math.round(l * p), r: Math.round(r * p) };
+}
+
+function sendDrive(){
+  if (!linked() || S.mode !== 'M') return;
+  const d = computeDrive();
+  send('DRV,' + d.l + ',' + d.r);
+}
+setInterval(sendDrive, 150);   // heartbeat: the boat stops if these stop
+
+function setInput(dir, on){
+  if (input[dir] === on) return;
+  input[dir] = on;
+  const btn = document.querySelector('.dpad [data-dir="' + dir + '"]');
+  if (btn) btn.classList.toggle('on', on);
+  sendDrive();
+}
+
+function releaseAll(){
+  ['up','down','left','right'].forEach(d => setInput(d, false));
+}
+
+function emergencyStop(){
+  releaseAll();
+  send('STOP');
+}
+
+document.querySelectorAll('.dpad [data-dir]').forEach(b => {
+  const dir = b.dataset.dir;
+  b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); setInput(dir, true); });
+  ['pointerup','pointercancel','lostpointercapture'].forEach(ev => b.addEventListener(ev, () => setInput(dir, false)));
+});
+$('btnCentreStop').addEventListener('click', () => { releaseAll(); send('DRV,0,0'); });
+
+const keyMap = { ArrowUp:'up', w:'up', W:'up', ArrowDown:'down', s:'down', S:'down',
+                 ArrowLeft:'left', a:'left', A:'left', ArrowRight:'right', d:'right', D:'right' };
+window.addEventListener('keydown', e => {
+  if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range') return;
+  if (e.key === ' '){ e.preventDefault(); if (linked()) emergencyStop(); return; }
+  const dir = keyMap[e.key];
+  if (dir && S.mode === 'M'){ e.preventDefault(); setInput(dir, true); }
+});
+window.addEventListener('keyup', e => { const dir = keyMap[e.key]; if (dir) setInput(dir, false); });
+window.addEventListener('blur', releaseAll);
+
+$('power').addEventListener('input', e => { power = +e.target.value; $('powerVal').textContent = power + '%'; });
+$('btnManual').addEventListener('click', () => { releaseAll(); send('MODE,MANUAL'); });
+$('btnAuto').addEventListener('click', () => { releaseAll(); send('MODE,AUTO'); });
+$('btnStop').addEventListener('click', emergencyStop);
+$('btnResetFlow').addEventListener('click', () => send('RESETFLOW'));
+
+$('btnConnect').addEventListener('click', () => writer ? disconnect() : connect());
+$('btnDemo').addEventListener('click', () => S.demo ? simStop() : simStart());
+
+/* ---------- map toolbar ---------- */
+$('chkFollow').addEventListener('change', e => {
+  follow = e.target.checked;
+  if (follow && S.pos && map) map.panTo([S.pos.lat, S.pos.lng]);
+});
+$('btnCentre').addEventListener('click', () => {
+  if (S.pos && map) map.setView([S.pos.lat, S.pos.lng], Math.max(map.getZoom(), 17));
+});
+$('btnClear').addEventListener('click', () => {
+  if (S.trail.length && !confirm('Clear the saved trail?')) return;
+  S.trail = []; S.trailDist = 0;
+  if (trailLine) trailLine.setLatLngs([]);
+  saveTrail(true);
+  $('vTrail').textContent = '0 m';
+});
+$('btnExport').addEventListener('click', () => {
+  if (!S.trail.length){ alert('No trail recorded yet.'); return; }
+  const rows = ['time,lat,lng,flow_L_per_min'].concat(
+    S.trail.map(p => new Date(p[2]).toISOString() + ',' + p[0] + ',' + p[1] + ',' + p[3]));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type:'text/csv' }));
+  a.download = 'boat_trail.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
+/* ---------- demo simulator (no hardware needed) ---------- */
+const sim = { timer:null, lat:39.0968, lng:-120.0324, h:60, total:0, auto:false, l:0, r:0, tick:0, turnUntil:0, dir:1 };
+
+function simStart(){
+  S.demo = true; S.mode = 'M'; S.lastData = 0;
+  Object.assign(sim, { auto:false, l:0, r:0, tick:0, turnUntil:0 });
+  sim.timer = setInterval(simTick, 500);
+  log('Demo mode started');
+  updateConn();
+  simTick();
+}
+function simStop(){
+  clearInterval(sim.timer);
+  S.demo = false; S.mode = null;
+  log('Demo mode stopped');
+  updateConn();
+}
+function simCommand(c){
+  if (c === 'MODE,AUTO'){ sim.auto = true; }
+  else if (c === 'MODE,MANUAL' || c === 'STOP'){ sim.auto = false; sim.l = sim.r = 0; }
+  else if (c === 'RESETFLOW'){ sim.total = 0; }
+  else if (c.startsWith('DRV,') && !sim.auto){
+    const v = c.slice(4).split(',').map(Number);
+    sim.l = v[0] || 0; sim.r = v[1] || 0;
+  }
+}
+function simTick(){
+  const dt = 0.5;
+  sim.tick++;
+  if (sim.auto){
+    if (sim.tick % 20 === 0){ sim.turnUntil = sim.tick + 3; sim.dir = Math.random() < .5 ? -1 : 1; }
+    if (sim.tick < sim.turnUntil){ sim.l = 150 * sim.dir; sim.r = -150 * sim.dir; }
+    else { sim.l = sim.r = 170; sim.h += (Math.random() - .5) * 6; }
+  }
+  const speed = (sim.l + sim.r) / 2 / 255 * 1.6;          // m/s
+  sim.h = (sim.h + (sim.l - sim.r) / 255 * 45 * dt + 360) % 360;
+  const dist = speed * dt;
+  sim.lat += dist * Math.cos(rad(sim.h)) / 111320;
+  sim.lng += dist * Math.sin(rad(sim.h)) / (111320 * Math.cos(rad(sim.lat)));
+  const flow = Math.abs(speed) > 0.05 ? Math.abs(speed) * 1.2 + Math.random() * 0.15 : 0;
+  sim.total += flow / 60 * dt;
+  const front = sim.auto ? Math.max(30, Math.round(150 + 120 * Math.sin(sim.tick / 6))) : 400;
+  handleLine(['DATA', sim.lat.toFixed(6), sim.lng.toFixed(6), flow.toFixed(2), sim.total.toFixed(2),
+              sim.auto ? 'A' : 'M', front, 9, Math.round(sim.l), Math.round(sim.r)].join(','));
+}
+
+/* ---------- start ---------- */
+initMap();
+drawFlow();
+updateConn();
+window.addEventListener('resize', () => { drawFlow(); if (map) map.invalidateSize(); });
+})();
+</script>
+</body>
+</html>
